@@ -13,7 +13,7 @@ app.secret_key = "NEO_AI_SINGLE_FILE_KEY_2026"
 
 DB_FILE = "users_db.json"
 
-# --- ШАБЛОНЫ ИНТЕРФЕЙСА (HTML/CSS/JS) ПРЯМО В КОДЕ ---
+# --- ШАБЛОНЫ ИНТЕРФЕЙСА (HTML/CSS/JS) ---
 
 AUTH_HTML = """
 <!DOCTYPE html>
@@ -410,15 +410,29 @@ def execute():
         messages.append({"role": "user", "content": prompt})
         
         response = None
-        models = [g4f.models.gpt_4o, g4f.models.llama_3_1_70b, g4f.models.default]
+        # Список стабильных моделей-доноров
+        models = [
+            g4f.models.default,
+            g4f.models.gpt_4o,
+            g4f.models.gpt_4,
+            g4f.models.llama_3_1_70b
+        ]
+        
         for model in models:
             try:
-                response = g4f.ChatCompletion.create(model=model, messages=messages, timeout=10)
-                if response and len(str(response).strip()) > 0: break
-            except: continue
-            
-        if not response:
-            response = "Не удалось получить ответ. Попробуйте снова."
+                response = g4f.ChatCompletion.create(model=model, messages=messages, timeout=12)
+                # Если в ответе содержится лог технической ошибки провайдера — отбрасываем её и идём дальше
+                if response and "error" not in str(response).lower() and len(str(response).strip()) > 0:
+                    break
+            except Exception:
+                continue
+                
+        # Крайний случай: если все основные модели выдали ошибку, пробуем авто-подбор шлюза
+        if not response or "error" in str(response).lower():
+            try:
+                response = g4f.ChatCompletion.create(model="", messages=messages, timeout=10)
+            except Exception:
+                response = "Все бесплатные каналы связи ИИ сейчас перегружены шлюзом. Пожалуйста, отправьте запрос повторно."
             
         user_data["chats"][current_chat].append({"role": "user", "content": prompt})
         user_data["chats"][current_chat].append({"role": "assistant", "content": response})
@@ -431,5 +445,4 @@ def execute():
 
 
 if __name__ == '__main__':
-    # Запуск локально на порту 5000
     app.run(debug=True, port=5000)
