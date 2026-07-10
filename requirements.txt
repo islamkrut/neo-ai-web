@@ -1,5 +1,5 @@
 Flask==3.0.3
-g4f==0.3.5.7
 requests==2.32.3
 Pillow==10.4.0
 gunicorn==22.0.0
+google-generativeai==0.8.3
