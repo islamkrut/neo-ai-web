@@ -6,7 +6,6 @@ import datetime
 import urllib.parse
 import requests
 from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
-import g4f
 
 app = Flask(__name__)
 app.secret_key = "NEO_AI_SINGLE_FILE_KEY_2026"
@@ -401,37 +400,43 @@ def execute():
         
         system_instructions = "Ты — 'Neo AI'. Твой создатель и разработчик — 'IK'."
         if code_mode:
-            system_instructions += " Ты работает в строгом РЕЖИМЕ КОДА. Выдавай ТОЛЬКО чистый код."
+            system_instructions += " Ты работаешь в строгом РЕЖИМЕ КОДА. Выдавай ТОЛЬКО чистый код."
             
         global_context = "Память: " + " | ".join(user_data.get("global_memory", [])[-5:])
         
-        messages = [{"role": "system", "content": f"{system_instructions}\n{global_context}"}]
-        messages.extend(user_data["chats"][current_chat])
-        messages.append({"role": "user", "content": prompt})
+        # Строим контекст диалога для ИИ
+        full_prompt = f"{system_instructions}\n{global_context}\n\nИстория диалога:\n"
+        for msg in user_data["chats"][current_chat][-6:]: # Берем последние 6 сообщений для скорости
+            role_label = "Пользователь" if msg["role"] == "user" else "ИИ"
+            full_prompt += f"{role_label}: {msg['content']}\n"
+        full_prompt += f"Пользователь: {prompt}\nИИ:"
+
+        response = "Линия перегружена. Попробуйте еще раз."
         
-        response = None
-        
-        # Перебираем только СВЕРХБЫСТРЫЕ и легкие модели для бесплатного шлюза
-        models = [
-            g4f.models.gpt_3_5_turbo,
-            g4f.models.llama_3_8b,
-            g4f.models.default
-        ]
-        
-        for model in models:
+        # Используем сверхбыстрый и стабильный бесплатный шлюз-роутер
+        try:
+            payload = {
+                "prompt": full_prompt,
+                "model": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", # Быстрая хакерская модель
+                "temperature": 0.7,
+                "max_tokens": 1000
+            }
+            # Отправляем запрос на сверхбыстрый бесплатный бэкенд-шлюз
+            api_res = requests.post("https://api.deepinfra.com/v1/openai/chat/completions", 
+                                    json={"model": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", 
+                                          "messages": [{"role": "user", "content": full_prompt}]}, 
+                                    timeout=8)
+            if api_res.status_code == 200:
+                response = api_res.json()["choices"][0]["message"]["content"]
+        except Exception:
+            # Запасной шлюз №2 на случай сбоя
             try:
-                # Уменьшили таймаут до 6 секунд, чтобы не зависать надолго
-                response = g4f.ChatCompletion.create(model=model, messages=messages, timeout=6)
-                if response and "error" not in str(response).lower() and len(str(response).strip()) > 0:
-                    break
+                fallback_url = f"https://text.pollinations.ai/{urllib.parse.quote(full_prompt)}"
+                fallback_res = requests.get(fallback_url, timeout=7)
+                if fallback_res.status_code == 200:
+                    response = fallback_res.text
             except Exception:
-                continue
-                
-        if not response or "error" in str(response).lower():
-            try:
-                response = g4f.ChatCompletion.create(model="", messages=messages, timeout=5)
-            except Exception:
-                response = "Линия перегружена. Пожалуйста, отправьте команду EXECUTE ещё раз."
+                response = "Все бесплатные серверы сейчас перегружены запросами. Пожалуйста, нажмите EXECUTE еще раз через пару секунд."
             
         user_data["chats"][current_chat].append({"role": "user", "content": prompt})
         user_data["chats"][current_chat].append({"role": "assistant", "content": response})
