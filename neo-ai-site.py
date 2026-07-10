@@ -8,7 +8,7 @@ import requests
 from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
 
 app = Flask(__name__)
-app.secret_key = "NEO_AI_SINGLE_FILE_KEY_2026"
+app.secret_key = "NEO_AI_PERFECT_STABLE_KEY_2026"
 
 DB_FILE = "users_db.json"
 
@@ -405,38 +405,38 @@ def execute():
         global_context = "Память: " + " | ".join(user_data.get("global_memory", [])[-5:])
         
         # Строим контекст диалога для ИИ
-        full_prompt = f"{system_instructions}\n{global_context}\n\nИстория диалога:\n"
-        for msg in user_data["chats"][current_chat][-6:]: # Берем последние 6 сообщений для скорости
-            role_label = "Пользователь" if msg["role"] == "user" else "ИИ"
-            full_prompt += f"{role_label}: {msg['content']}\n"
-        full_prompt += f"Пользователь: {prompt}\nИИ:"
-
-        response = "Линия перегружена. Попробуйте еще раз."
+        history_context = []
+        history_context.append({"role": "system", "content": f"{system_instructions}\n{global_context}"})
         
-        # Используем сверхбыстрый и стабильный бесплатный шлюз-роутер
+        for msg in user_data["chats"][current_chat][-8:]: # Передаем последние 8 сообщений для хорошей памяти
+            if not msg["content"].startswith("IMAGE_URL:"):
+                history_context.append({"role": msg["role"], "content": msg["content"]})
+                
+        history_context.append({"role": "user", "content": prompt})
+
+        response = "Сервер временно занят. Попробуйте нажать кнопку EXECUTE еще раз."
+        
+        # Напрямую отправляем запрос на бесплатный, стабильный OpenAI-совместимый эндпоинт Pollinations
         try:
-            payload = {
-                "prompt": full_prompt,
-                "model": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", # Быстрая хакерская модель
-                "temperature": 0.7,
-                "max_tokens": 1000
-            }
-            # Отправляем запрос на сверхбыстрый бесплатный бэкенд-шлюз
-            api_res = requests.post("https://api.deepinfra.com/v1/openai/chat/completions", 
-                                    json={"model": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", 
-                                          "messages": [{"role": "user", "content": full_prompt}]}, 
-                                    timeout=8)
+            api_res = requests.post(
+                "https://text.pollinations.ai/openai", 
+                json={
+                    "model": "openai", # По умолчанию запускает быструю модель gpt-4o-mini / gpt-5-mini
+                    "messages": history_context
+                }, 
+                timeout=12
+            )
             if api_res.status_code == 200:
                 response = api_res.json()["choices"][0]["message"]["content"]
         except Exception:
-            # Запасной шлюз №2 на случай сбоя
+            # Запасной шлюз на случай редких сетевых сбоев
             try:
-                fallback_url = f"https://text.pollinations.ai/{urllib.parse.quote(full_prompt)}"
-                fallback_res = requests.get(fallback_url, timeout=7)
+                flat_text = f"{system_instructions}\n{prompt}"
+                fallback_res = requests.get(f"https://text.pollinations.ai/{urllib.parse.quote(flat_text)}", timeout=8)
                 if fallback_res.status_code == 200:
                     response = fallback_res.text
             except Exception:
-                response = "Все бесплатные серверы сейчас перегружены запросами. Пожалуйста, нажмите EXECUTE еще раз через пару секунд."
+                pass
             
         user_data["chats"][current_chat].append({"role": "user", "content": prompt})
         user_data["chats"][current_chat].append({"role": "assistant", "content": response})
